@@ -79,6 +79,7 @@ export type TimeLog = {
 };
 
 export type PluginData = {
+  activityRecords?: Record<string, Record<string, number>>;
   schemaVersion: number;
   /** false on first run; set to true after SetupWizardModal completes */
   initialized: boolean;

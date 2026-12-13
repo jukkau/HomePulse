@@ -301,10 +301,12 @@ async function run() {
   waitingSession.dispose();
 
   // Drive the real view render path with tiny host controls, without launching Obsidian.
+  const vaultListeners = {};
+  const layoutReady = [];
   const app = {
-    vault: { on: () => ({}), getMarkdownFiles: () => [], getAbstractFileByPath: () => null },
+    vault: { on: (event, callback) => { (vaultListeners[event] ||= []).push(callback); return {}; }, getMarkdownFiles: () => [], getAbstractFileByPath: () => null },
     metadataCache: { on: () => ({}), getFileCache: () => ({}) },
-    workspace: { onLayoutReady() {} }
+    workspace: { onLayoutReady(callback) { layoutReady.push(callback); } }
   };
   const host = new HomePulse(); host.app = app;
   host.loadData = async () => ({ initialized: true, settings: { openOnStartup: false }, layout: { columns: 2, widgets: [{ id: "task", type: "tasks", x: 0, y: 0, sizePreset: "W1H2" }] }, widgets: { task: { config: {}, state: {} } } });
@@ -317,6 +319,27 @@ async function run() {
   await host.onload();
   // Let startup date normalization finish before replacing background scheduling.
   await host.tickPomodoro();
+  check(!host.data.activityRecords, "vault discovery does not create activity history");
+  layoutReady[0]();
+  const recorded = { path: "test/note.md", stat: {} };
+  const emit = (event, file) => vaultListeners[event].forEach((callback) => callback(file));
+  emit("create", recorded);
+  emit("modify", recorded);
+  emit("modify", recorded);
+  emit("create", { path: "folder" });
+  const today = localDateKey(new Date());
+  check(host.data.activityRecords[today][recorded.path] === 2, "new files and edits recorded; repeated saves deduplicated");
+  check(!host.data.activityRecords[today].folder, "folder events excluded");
+  emit("rename", { ...recorded, path: "renamed.md" });
+  emit("delete", recorded);
+  check(host.data.activityRecords[today][recorded.path] === 3 && host.data.activityRecords[today]["renamed.md"] === 1, "rename and delete retained");
+  await host.persist();
+  const restored = host.normalizeData(JSON.parse(JSON.stringify(host.data)));
+  check(restored.activityRecords[today][recorded.path] === 3, "activity history survives save and normalization");
+  const activity = host.getDefinition("activity-history");
+  check(activity.defaultConfig.mode === "native", "new activity widgets default to native tracking");
+  const oldData = host.normalizeData({ ...host.data, layout: { columns: 4, widgets: [{ id: "old", type: "activity-history", x: 0, y: 0, sizePreset: "W4H2" }] }, widgets: { old: { config: { sourcePath: "archive", year: "2025" }, state: {} } } });
+  check(oldData.widgets.old.config.mode === "legacy" && oldData.widgets.old.config.sourcePath === "archive", "existing widgets retain legacy source and settings");
   let dataVersion = 1;
   const snapshot = () => ({ now: new Date(), obsidianDays: null, taskIndex: [{ path: "task.md", line: dataVersion, source: `- [ ] ${dataVersion}` }], fileSignature: String(dataVersion), getOpenTasks: () => [] });
   host.loadSnapshot = async () => snapshot();

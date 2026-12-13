@@ -673,7 +673,8 @@ class YukiHomepageView extends ItemView {
       case "stats-overview": dependency = [snapshot.openTaskCount, snapshot.doneTaskCount, snapshot.habitDailyLast7, snapshot.habitTodayRate, snapshot.habitStreakDays, snapshot.pomodoroToday, snapshot.pomodoroMinutesToday, snapshot.notesDailyLast7, snapshot.notesThisWeek, snapshot.habitCompletedToday, snapshot.habitTotal]; break;
       case "time-flow": dependency = this.plugin.data.timeLogs; break;
       case "calendar": dependency = [...snapshot.dailyNotes].map(([date, files]) => [date, files.map((file) => file.path)]); break;
-      case "knowledge-profile": case "tech-tree": case "activity-history": dependency = snapshot.fileSignature; break;
+      case "knowledge-profile": case "tech-tree": dependency = snapshot.fileSignature; break;
+      case "activity-history": dependency = [snapshot.fileSignature, this.plugin.data.activityRecords]; break;
       default: dependency = null;
     }
     return JSON.stringify([widgetData, dependency, snapshot.now.toDateString(), this.plugin.data.settings]);
@@ -1155,6 +1156,25 @@ class YukiHomepagePlugin extends Plugin {
       if (this.consumeSuppressedVaultRefresh(file?.path)) return;
       this.scheduleRefresh();
     };
+    this.app.workspace.onLayoutReady(() => {
+      const recent = new Map();
+      const record = (kind, file) => {
+        if (!file?.stat || !file.path) return;
+        const now = new Date();
+        const day = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+        const key = `${day}:${kind}:${file.path}`;
+        if (kind === "modify" && now.getTime() - (recent.get(key) || 0) < 30000) return;
+        recent.set(key, now.getTime());
+        this.data.activityRecords ||= {};
+        const paths = this.data.activityRecords[day] ||= {};
+        paths[file.path] = (Number(paths[file.path]) || 0) + 1;
+        void this.persist();
+        this.scheduleRefresh();
+      };
+      for (const kind of ["create", "modify", "delete", "rename"]) {
+        this.registerEvent(this.app.vault.on(kind, (file) => record(kind, file)));
+      }
+    });
     this.registerEvent(this.app.vault.on("create", refresh));
     this.registerEvent(this.app.vault.on("modify", refresh));
     this.registerEvent(this.app.vault.on("delete", refresh));

@@ -226,6 +226,7 @@ export function validateWidgetConfig(type: string, config: LooseValue, defaultCo
       break;
 
     case "activity-history":
+      next.mode = raw.mode === "native" ? "native" : "legacy";
       next.title = asString(raw.title, base.title || "activity history");
       next.sourcePath = asString(raw.sourcePath, base.sourcePath || "/").trim() || "/";
       next.year = /^\d{4}$/.test(asString(raw.year, base.year || "").trim())

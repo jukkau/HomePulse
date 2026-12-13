@@ -90,7 +90,7 @@ export const activityHistoryWidget = {
   shell: "canvas",
   allowedSizes: ALL_SIZE_PRESETS,
   defaultSize: { preset: "W4H2", w: 4, h: 2 },
-  defaultConfig: { title: "activity history", sourcePath: "/", year: "" },
+  defaultConfig: { title: "activity history", sourcePath: "/", year: "", mode: "native" },
   defaultState: {},
   async render(container, api) {
     const sourcePath = api.widgetData.config.sourcePath || "/";
@@ -104,6 +104,32 @@ export const activityHistoryWidget = {
       legend.createSpan({ cls: `yh-activity-legend-swatch is-level-${i}` });
     }
     legend.createSpan({ text: t(api.language, "more") });
+    if (api.widgetData.config.mode === "native") {
+      renderEmptyHeatmap(host, selectedYear, api.language);
+      const root = sourcePath.replace(/^\/+|\/+$/g, "");
+      const counts = new Map();
+      for (const [day, paths] of Object.entries(api.snapshot.plugin.data.activityRecords || {})) {
+        if (!day.startsWith(`${selectedYear}-`)) continue;
+        counts.set(day, Object.entries(paths).reduce((sum, [path, count]) =>
+          sum + ((!root || path === root || path.startsWith(`${root}/`)) ? Number(count) : 0), 0));
+      }
+      let active = 0;
+      const offset = new Date(Number(selectedYear), 0, 1).getDay();
+      Array.from(host.querySelectorAll("rect")).forEach((cell, index) => {
+        const date = new Date(Number(selectedYear), 0, index + 1 - offset);
+        if (date.getFullYear() !== Number(selectedYear)) { cell.setAttribute("visibility", "hidden"); return; }
+        const day = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+        const count = counts.get(day) || 0;
+        if (count) active++;
+        cell.setAttribute("data-value", String(count));
+        cell.setAttribute("class", `is-level-${Math.min(3, count)}`);
+        const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+        title.textContent = `${day}: ${count}`;
+        cell.appendChild(title);
+      });
+      status.setText(active ? t(api.language, "activityStatus", { year: selectedYear, count: active }) : t(api.language, "noActivity", { year: selectedYear }));
+      return;
+    }
     let refreshQueued = false;
     const scheduleRefresh = () => {
       if (refreshQueued) return;
@@ -157,6 +183,11 @@ export const activityHistoryWidget = {
     api.component.register(() => { window.cancelAnimationFrame(animationFrame); window.clearTimeout(timeout); });
   },
   renderSettings(container, draft, ctx) {
+    new Setting(container).setName(ctx.language === "zh-CN" ? "数据来源" : "Data source").addDropdown((dropdown) => {
+      dropdown.addOption("legacy", "Activity History plugin").addOption("native", "HomePulse");
+      dropdown.setValue(draft.mode || "legacy");
+      dropdown.onChange((value) => { draft.mode = value; });
+    });
     new Setting(container).setName(t(ctx.language, "title")).addText((text) => {
       text.setValue(draft.title || "");
       text.onChange((value) => {
