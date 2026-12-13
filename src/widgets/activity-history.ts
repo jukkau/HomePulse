@@ -44,7 +44,10 @@ function renderEmptyHeatmap(host, year, language) {
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.classList.add("yh-activity-empty-heatmap");
-  svg.setAttribute("viewBox", "0 0 546 94");
+  const firstDay = new Date(Number(year), 0, 1);
+  const daysInYear = new Date(Number(year), 1, 29).getMonth() === 1 ? 366 : 365;
+  const weeks = Math.ceil((firstDay.getDay() + daysInYear) / 7);
+  svg.setAttribute("viewBox", `0 0 ${weeks * 10 + 16} 94`);
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", t(language, "noActivity", { year }));
 
@@ -55,8 +58,8 @@ function renderEmptyHeatmap(host, year, language) {
   const monthLabels = new Set();
   for (let month = 0; month < 12; month += 1) {
     const monthStart = new Date(Number(year), month, 1);
-    const dayOffset = Math.floor((monthStart.getTime() - new Date(Number(year), 0, 1).getTime()) / 86400000);
-    const column = Math.floor(dayOffset / 7);
+    const dayOffset = Math.round((Date.UTC(Number(year), month, 1) - Date.UTC(Number(year), 0, 1)) / 86400000);
+    const column = Math.floor((firstDay.getDay() + dayOffset) / 7);
     if (monthLabels.has(column)) continue;
     monthLabels.add(column);
     const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
@@ -66,7 +69,7 @@ function renderEmptyHeatmap(host, year, language) {
     svg.appendChild(label);
   }
 
-  for (let week = 0; week < 53; week += 1) {
+  for (let week = 0; week < weeks; week += 1) {
     for (let day = 0; day < 7; day += 1) {
       const cell = document.createElementNS("http://www.w3.org/2000/svg", "rect");
       cell.setAttribute("x", String(left + week * step));
@@ -128,6 +131,7 @@ export const activityHistoryWidget = {
         cell.appendChild(title);
       });
       status.setText(active ? t(api.language, "activityStatus", { year: selectedYear, count: active }) : t(api.language, "noActivity", { year: selectedYear }));
+      host.querySelector("svg")?.setAttribute("aria-label", status.textContent);
       return;
     }
     let refreshQueued = false;
@@ -149,7 +153,7 @@ export const activityHistoryWidget = {
     const applyConfiguredYear = () => {
       const select = host.querySelector("#SelectYear select, .selectYear select, select.selectYear, select");
       if (!select) return;
-      if (Array.from(select.options || []).some((option) => option.value === selectedYear || option.text === selectedYear)) {
+      if (select.value !== selectedYear && Array.from(select.options || []).some((option) => option.value === selectedYear || option.text === selectedYear)) {
         select.value = selectedYear;
         select.dispatchEvent(new Event("change", { bubbles: true }));
       }

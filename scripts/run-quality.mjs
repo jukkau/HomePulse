@@ -17,6 +17,8 @@ class Element {
   createSpan(options = {}) { return this.createEl("span", options); }
   setText(text) { this.textContent = text; }
   setAttribute(key, value) { this.attributes[key] = value; }
+  appendChild(child) { child.parent = this; this.children.push(child); return child; }
+  get classList() { return { add: (...names) => this.addClass(...names) }; }
   getAttribute(key) { return this.attributes[key]; }
   setAttr(key, value) { this.setAttribute(key, value); }
   addEventListener(key, listener) { (this.listeners[key] ||= []).push(listener); }
@@ -43,7 +45,8 @@ class Modal {
   open() { globalThis.__quality.modals.push(this); this.onOpen?.(); }
   close() { this.onClose?.(); }
 }
-globalThis.document = { activeElement: null, createElement: (tag) => { const el = new Element(); el.tag = tag; return el; } };
+globalThis.Node = { TEXT_NODE: 3 };
+globalThis.document = { activeElement: null, createElement: (tag) => { const el = new Element(); el.tag = tag; return el; }, createElementNS: (_ns, tag) => { const el = new Element(); el.tag = tag; return el; } };
 globalThis.window = { innerWidth: 1200, addEventListener() {}, removeEventListener() {}, setInterval: () => 1, clearInterval() {}, setTimeout, clearTimeout };
 globalThis.__quality = { Element, notices, modals: [] };
 Module._load = function(request, ...args) {

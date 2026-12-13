@@ -276,7 +276,7 @@ export const habitsWidget = {
           text: habit
         });
         check.addEventListener("click", async () => {
-          const next = { ...completions };
+          const next = { ...(api.getState().completions || {}) };
           if (next[key]) delete next[key];
           else next[key] = true;
           await api.saveState({ completions: next }, true);

@@ -7,6 +7,7 @@ import { markTaskComplete } from "../src/widgets/tasks";
 import { advancePomodoro } from "../src/services/pomodoro-clock";
 import { reconcilePomodoroState, localDateKey } from "../src/widgets/widget-api";
 import { musicPlayerWidget } from "../src/widgets/music-player";
+import { habitsWidget } from "../src/widgets/habits";
 import { pomodoroWidget } from "../src/widgets/pomodoro";
 import { TimeAggregation } from "../src/services/time/TimeAggregation";
 import { PersistenceQueue } from "../src/services/persistence";
@@ -20,6 +21,16 @@ function check(value, message) { assert.ok(value, message); checks++; }
 function descendants(root) { return [root, ...root.children.flatMap(descendants)]; }
 
 async function run() {
+  const habitBody = new Element();
+  let habitState = { habits: ["A", "B"], completions: {} };
+  const habitNow = new Date(2026, 11, 13);
+  await habitsWidget.render(habitBody, { language: "en", widgetData: { state: habitState }, snapshot: { now: habitNow }, getState: () => habitState, saveState: async (patch) => { habitState = { ...habitState, ...patch }; } });
+  const habitButtons = descendants(habitBody).filter((node) => node.cls === "yh-habit-today-check");
+  await habitButtons[0].click();
+  await habitButtons[1].click();
+  check(habitState.completions["A|2026-12-13"] && habitState.completions["B|2026-12-13"], "checking two habits before rerender preserves both completions");
+  await habitButtons[0].click();
+  check(!habitState.completions["A|2026-12-13"] && habitState.completions["B|2026-12-13"], "repeated habit click toggles latest state without clearing other habits");
   for (const newline of ["\n", "\r\n"]) {
     const content = ["Heading", "", "- [ ] actual", "```md", "- [ ] example", "```", "  - [X] done", "~~~", "- [ ] example2", "~~~"].join(newline);
     const tasks = parseTasks(content);
@@ -338,6 +349,10 @@ async function run() {
   check(restored.activityRecords[today][recorded.path] === 3, "activity history survives save and normalization");
   const activity = host.getDefinition("activity-history");
   check(activity.defaultConfig.mode === "native", "new activity widgets default to native tracking");
+  const heatmap = new Element();
+  await activity.render(heatmap, { language: "en", widgetData: { config: { mode: "native", year: "2028", sourcePath: "/included/" } }, snapshot: { plugin: { data: { activityRecords: { "2028-12-31": { "included/note.md": 2, "excluded/note.md": 3 } } } } } });
+  const finalDay = descendants(heatmap).find((node) => node.tag === "title" && node.textContent === "2028-12-31: 2");
+  check(finalDay, "leap year starting Saturday includes December 31 with directory filtering");
   const oldData = host.normalizeData({ ...host.data, layout: { columns: 4, widgets: [{ id: "old", type: "activity-history", x: 0, y: 0, sizePreset: "W4H2" }] }, widgets: { old: { config: { sourcePath: "archive", year: "2025" }, state: {} } } });
   check(oldData.widgets.old.config.mode === "legacy" && oldData.widgets.old.config.sourcePath === "archive", "existing widgets retain legacy source and settings");
   let dataVersion = 1;
